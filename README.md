@@ -20,6 +20,8 @@ Click the notebook assistant ribbon icon. Type `@` alone, choose a note, and ent
 
 The plugin connects to a local OpenCode service using HTTP and SSE. The selected model provider can receive the prompts, attachments, and note content you choose to use. The configured SMTP service receives task notices only when email is enabled. The plugin uses Obsidian’s Vault API for direct file reads. OpenCode handles explicitly requested external paths and Skills under its own permissions. The plugin uses the locally installed OpenCode CLI. It calls `opencode models` to load the model list from your own configuration and `opencode serve` when automatic startup is enabled. Use the copy button to write a conversation message to the clipboard. Activation is verified offline, and there is no telemetry.
 
+The plugin starts its background OpenCode service in a dedicated system temporary directory so Windows can move folders in the vault while the service is idle. Each session still uses the selected note directory. On Windows, the plugin uses `taskkill.exe` to clean up the process tree it started, including the npm launcher.
+
 在 Obsidian 桌面端使用 OpenCode 查找、引用和改写笔记，也可以把重复工作保存成定时任务。插件需要用户自行安装并配置 [OpenCode](https://opencode.ai/)。
 
 ## 安装
@@ -46,6 +48,7 @@ The plugin connects to a local OpenCode service using HTTP and SSE. The selected
 
 - 插件通过本机 HTTP 和 SSE 与 OpenCode 通信。聊天提示词、引用和任务内容会交给 OpenCode，OpenCode 可能将这些数据发给配置的模型提供商。
 - 插件通过 Obsidian 文件接口读取库内模板、笔记与附件。聊天中明确指定的库外路径及外部 Skills 交给 OpenCode，根据其权限设置处理。模型列表由本机的 OpenCode CLI 按用户配置动态返回。自动启动启用时，插件调用本机的 OpenCode CLI 启动服务。点击复制按钮时，插件将所选消息写入剪贴板。
+- 插件从系统临时目录启动后台服务，笔记会话继续使用选中的笔记目录。Windows 下断开时，插件用 `taskkill.exe` 清理自己启动的 OpenCode 进程树，包括 npm 启动器。
 - 启用邮件后，插件向配置的 SMTP 服务发送任务通知或测试邮件。插件将 SMTP 配置和激活码保存在 `data.json` 中，请按凭据文件保护。
 - 插件没有客户端遥测，也不会自行安装依赖或更新。社区目录收录后由 Obsidian 提供 GitHub Release 更新。
 

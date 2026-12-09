@@ -185,8 +185,33 @@ function formatElapsedDuration(ms) {
 // src/adapter/opencode-utils.ts
 var net = __toESM(require("net"));
 var path = __toESM(require("path"));
+var import_fs = require("fs");
+var import_os = require("os");
 var import_promises = require("timers/promises");
 var import_child_process = require("child_process");
+function openCodeServerDirectory() {
+  const directory = path.join((0, import_os.tmpdir)(), "yuhanbo-opencode-server");
+  (0, import_fs.mkdirSync)(directory, { recursive: true });
+  return directory;
+}
+async function stopOpenCodeProcess(child) {
+  if (!child.pid || child.exitCode !== null || child.signalCode !== null)
+    return;
+  if (process.platform !== "win32") {
+    child.kill();
+    return;
+  }
+  const executable = path.join(process.env.SystemRoot || "C:\\Windows", "System32", "taskkill.exe");
+  await new Promise((resolve, reject) => {
+    (0, import_child_process.execFile)(executable, ["/PID", String(child.pid), "/T", "/F"], { windowsHide: true, timeout: 5e3 }, (error) => {
+      if (error && child.exitCode === null && child.signalCode === null) {
+        reject(new Error("\u65E0\u6CD5\u7ED3\u675F\u63D2\u4EF6\u542F\u52A8\u7684 OpenCode \u8FDB\u7A0B\u6811"));
+        return;
+      }
+      resolve();
+    });
+  });
+}
 function findWindowsOpenCode(installDir, systemDir) {
   var _a;
   const searchPath = installDir ? "$YBO_OPENCODE_INSTALL" : "$PATH";
@@ -291,6 +316,7 @@ function openCodeErrorText(error, fallback) {
 var OpenCodeAdapter = class {
   constructor(settings, vaultPath) {
     this.process = null;
+    this.stoppingProcess = null;
     this.connected = false;
     this.connectionAttempt = 0;
     this.baseUrl = "";
@@ -371,7 +397,7 @@ var OpenCodeAdapter = class {
         if (portInUse) {
           throw new Error(`\u7AEF\u53E3 ${portToUse} \u5DF2\u88AB\u5360\u7528\u4E14\u672A\u901A\u8FC7 OpenCode \u5065\u5EB7\u68C0\u67E5\uFF0C\u8BF7\u6838\u5BF9\u670D\u52A1\u6216\u66F4\u6362\u7AEF\u53E3`);
         }
-        const started = await this.startProcess(portToUse, cwdToUse);
+        const started = await this.startProcess(portToUse);
         assertCurrent();
         const startedProcess = this.process;
         if (!started || !startedProcess)
@@ -476,13 +502,15 @@ var OpenCodeAdapter = class {
     const request2 = this.sseRequest;
     this.sseRequest = null;
     request2 == null ? void 0 : request2.destroy();
-    if (this.process) {
-      try {
-        this.process.kill();
-      } catch (e) {
-      }
-      this.process = null;
+    if (!this.stoppingProcess && this.process) {
+      const child = this.process;
+      this.stoppingProcess = stopOpenCodeProcess(child).then(() => {
+        this.process = null;
+      }).finally(() => {
+        this.stoppingProcess = null;
+      });
     }
+    await this.stoppingProcess;
   }
   async sendMessage(prompt, modelOverride) {
     if (!this.connected || !this.sessionId)
@@ -1508,12 +1536,12 @@ var OpenCodeAdapter = class {
     }
     return false;
   }
-  async startProcess(port, cwd) {
+  async startProcess(port) {
     return new Promise((resolve) => {
       var _a, _b;
       try {
         this.process = spawnOpenCode(this.settings.opencodePath, { type: "serve", port }, {
-          cwd
+          cwd: openCodeServerDirectory()
         });
         (_a = this.process.stdout) == null ? void 0 : _a.resume();
         (_b = this.process.stderr) == null ? void 0 : _b.resume();
@@ -1522,7 +1550,6 @@ var OpenCodeAdapter = class {
           resolve(false);
         });
         this.process.on("spawn", () => resolve(true));
-        (0, import_timers.setTimeout)(() => resolve(true), 2e3);
       } catch (e) {
         console.error("[OpenCode] startProcess \u5F02\u5E38:", e);
         resolve(false);
